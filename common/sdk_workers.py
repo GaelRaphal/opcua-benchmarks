@@ -55,10 +55,14 @@ class Sdk:
     # space than it uses (the JVM and the Go runtime): RLIMIT_AS would kill it
     # at startup, so its memory share is passed as a heap limit instead.
     managed_heap: bool
+    # Override for a variant that shares another Sdk's source directory
+    # (s2opc-commit reuses common/s2opc's harness wrapper) and so needs its
+    # own binaries and provenance kept apart.
+    output_override: Path | None = None
 
     @property
     def output(self) -> Path:
-        return self.source / "build"
+        return self.output_override if self.output_override is not None else self.source / "build"
 
 
 SDKS: dict[str, Sdk] = {
@@ -66,6 +70,13 @@ SDKS: dict[str, Sdk] = {
     for sdk in (
         Sdk("milo", "Eclipse Milo (Java)", ROOT / "common/milo", True),
         Sdk("s2opc", "S2OPC (C)", ROOT / "common/s2opc", False),
+        # Tracks whatever git ref/commit --s2opc-commit passes on the
+        # command line (the "master" ref in the pin is a placeholder, always
+        # overridden): lets a caller build the exact commit under review in a
+        # merge request and compare it against s2opc or another commit/ref.
+        # Same harness wrapper source as s2opc, kept out of its build/provenance.
+        Sdk("s2opc-commit", "S2OPC, arbitrary commit (C)", ROOT / "common/s2opc", False,
+            output_override=ROOT / "deps/s2opc-commit-output"),
         Sdk("gopcua", "gopcua (Go)", ROOT / "common/gopcua", True),
         Sdk("async-opcua", "async-opcua (Rust)", ROOT / "common/async-opcua", False),
         # The stock node-opcua package served by FrontThreadEngine: one front thread per CPU
@@ -80,6 +91,7 @@ LABELS: dict[str, str] = {name: sdk.label for name, sdk in SDKS.items()}
 COLORS: dict[str, tuple[str, str]] = {
     "milo": ("#e87ba4", "#d55181"),
     "s2opc": ("#eda100", "#c98500"),
+    "s2opc-commit": ("#64748b", "#9aa3b2"),
     "gopcua": ("#4a3aa7", "#9085e9"),
     "async-opcua": ("#b45309", "#fbbf24"),
     "node-opcua-fronts": ("#008300", "#5fb85f"),
@@ -129,7 +141,7 @@ def command(name: str, memory_bytes: int = 0) -> list[str]:
 
         heap = [f"--max-old-space-size={max(256, _memory_share(memory_bytes) // 2 // 1024**2)}"] if memory_bytes else []
         return [str(node_workers.NODE), *heap, str(sdk.source / "server.mjs")]
-    if name == "s2opc":
+    if name in ("s2opc", "s2opc-commit"):
         return [str(sdk.output / "server"), "--nodeset", str(sdk.output / "base_nodeset.xml")]
     return [str(sdk.output / "server")]
 
@@ -143,7 +155,7 @@ def counter_command(name: str) -> list[str]:
     """Subscription worker, before port, item count, sampling and observer."""
     if name == "milo":
         return command(name)[:-1] + ["o6.benchmark.CounterServer"]
-    if name == "s2opc":
+    if name in ("s2opc", "s2opc-commit"):
         output = SDKS[name].output
         return [str(output / "counter"), str(output / "base_nodeset.xml")]
     return command(name) + ["--counter"]
@@ -154,10 +166,39 @@ def file_hash(path: Path) -> str:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def git_source_dir(name: str) -> Path:
+    """Where a git-tracked SDK's (e.g. ``s2opc-commit``) source checkout lives."""
+    return ROOT / "deps/s2opc-src" / name
+
+
+def git_commit(name: str) -> str | None:
+    """The commit currently checked out for a git-tracked SDK, read locally without touching the network.
+
+    ``None`` before the first build. A later ``bench.build`` call is the only
+    thing that advances this: it fetches the tracked ref and checks out
+    whatever that resolves to. Reading it locally here (rather than keeping
+    the commit resolved by that fetch in memory) is what makes a later
+    ``preflight`` call, in another process, see the same fingerprint the
+    build recorded.
+    """
+    checkout = git_source_dir(name)
+    if not (checkout / ".git").is_dir():
+        return None
+    result = subprocess.run(["git", "rev-parse", "HEAD"], cwd=checkout, capture_output=True, text=True)
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
 def input_fingerprint(name: str) -> str:
     """Bind a build to its sources, the build steps and the toolchain pins."""
     sdk = SDKS[name]
-    digest = hashlib.sha256(json.dumps(PINS[name], sort_keys=True).encode())
+    pin = PINS[name]
+    if "git" in pin:
+        # --s2opc-commit's ref lives only in the process that passed it to
+        # bench.build, not in the pin on disk (a later process, e.g. sampling,
+        # sees the placeholder default there), so staleness has to be keyed on
+        # the commit actually checked out instead of the ephemeral ref string.
+        pin = {**{k: v for k, v in pin.items() if k != "git"}, "commit": git_commit(name)}
+    digest = hashlib.sha256(json.dumps(pin, sort_keys=True).encode())
     files = [Path(__file__), ROOT / "bench/build_sdks.py", ROOT / "common/contract.h"]
     if name == "node-opcua-fronts":
         # it runs on the stock worker's helper modules and locked package

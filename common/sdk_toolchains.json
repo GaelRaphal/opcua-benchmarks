@@ -47,6 +47,26 @@
     },
     "runtime": "mbedtls 3.6.7, expat 2.9.0"
   },
+  "s2opc-commit": {
+    "sdk": "S2OPC Toolkit (arbitrary commit)",
+    "git": {
+      "url": "https://gitlab.com/systerel/S2OPC.git",
+      "ref": "master"
+    },
+    "archives": {
+      "mbedtls": {
+        "url": "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2",
+        "sha256": "a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6",
+        "into": "deps/s2opc-src/mbedtls"
+      },
+      "expat": {
+        "url": "https://github.com/libexpat/libexpat/releases/download/R_2_9_0/expat-2.9.0.tar.bz2",
+        "sha256": "775e8a68f81a748a401dc3168318d4a39484eb4f954726f21517c8f42c0ba984",
+        "into": "deps/s2opc-src/expat"
+      }
+    },
+    "runtime": "mbedtls 3.6.7, expat 2.9.0"
+  },
   "node-opcua-fronts": {
     "sdk": "node-opcua FrontThreadEngine, the package of common/node/toolchain.json",
     "runtime": "node, as common/node/toolchain.json"

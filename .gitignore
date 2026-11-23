@@ -40,6 +40,9 @@ results/
 /deps/s2opc/
 /deps/s2opc-src/
 /deps/s2opc-build/
+/deps/s2opc-commit/
+/deps/s2opc-commit-build/
+/deps/s2opc-commit-output/
 /deps/sdk-state/
 /deps/rust/
 /deps/rust-dist/

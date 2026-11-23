@@ -7,12 +7,30 @@ existing clients:
 | --- | --- | --- | --- |
 | `milo` | Eclipse Milo 1.2.0-RC1 (`milo-sdk-server`) | Java, Temurin JDK 21.0.12.1, Maven 3.9.16 | `common/milo/` |
 | `s2opc` | S2OPC Toolkit 1.7.3 | C, mbedtls 3.6.7, expat 2.9.0 | `common/s2opc/` |
+| `s2opc-commit` | S2OPC Toolkit at `--s2opc-commit REF` (any git ref or commit) | C, mbedtls 3.6.7, expat 2.9.0 | `common/s2opc/` |
 | `gopcua` | gopcua v0.9.1 (`github.com/gopcua/opcua/server`) | Go 1.27.1 | `common/gopcua/` |
 | `async-opcua` | [FreeOpcUa async-opcua 0.19.0](https://github.com/FreeOpcUa/async-opcua/tree/0.19.0) | Rust 1.99.1 | `common/async-opcua/` |
 | `node-opcua-fronts` | node-opcua `FrontThreadEngine`, the package of `common/node` | Node.js of `common/node` (`--node` first) | `common/node-fronts/` |
 
 From the repository root, run `python -m bench.build` with `--milo`, `--s2opc`
 or `--gopcua`, `--async-opcua`, or use `--node --node-opcua-fronts` for the front-thread variant.
+
+`--s2opc-commit REF` builds whatever REF names on gitlab.com/systerel/S2OPC
+(a branch, tag, commit, or a merge request's
+`refs/merge-requests/<iid>/head`), rebuilding whenever that resolves to a
+different commit than last time. This is meant for comparing an arbitrary
+commit (a merge request's, say) against `s2opc`'s pinned release or another
+ref: build each side under its own `implementation` name and run the suites
+against both, e.g.
+
+```sh
+python -m bench.build --s2opc-commit refs/merge-requests/123/head
+python -m bench.build --s2opc-commit master
+```
+
+(the second call rebuilds the same `s2opc-commit` slot for `master`; sample
+each side under its own run name so they aren't mixed together).
+
 Combine these flags to build multiple SDKs. The bootstrap supports Linux
 x86_64. Archives are checksum-pinned in `common/sdk_toolchains.json`; Go
 dependencies are pinned by `go.sum`, and Rust dependencies by `Cargo.lock`. Toolchains, caches

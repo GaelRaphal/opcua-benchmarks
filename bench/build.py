@@ -65,6 +65,12 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         ("node-opcua-fronts", "node-opcua with CPU-1 front threads (needs --node)"),
     ):
         parser.add_argument(f"--{name}", action="store_true", help=f"also build the optional {label} workers")
+    parser.add_argument(
+        "--s2opc-commit",
+        metavar="REF",
+        help="also build S2OPC at this git ref or commit on gitlab.com/systerel/S2OPC, e.g. a "
+        "release tag or a merge request's refs/merge-requests/<iid>/head",
+    )
     return parser.parse_args(argv)
 
 
@@ -159,8 +165,10 @@ def main(argv: list[str] | None = None) -> int:
         from bench.build_node import build
 
         results.append(build(verbose=args.verbose, force=args.rebuild))
-    from common.sdk_workers import NAMES
+    from common.sdk_workers import NAMES, PINS
 
+    if args.s2opc_commit:
+        PINS["s2opc-commit"]["git"]["ref"] = args.s2opc_commit
     sdks = [name for name in NAMES if getattr(args, name.replace("-", "_"))]
     if sdks:
         from bench.build_sdks import build as build_sdks

@@ -76,6 +76,38 @@ def unpack(name: str, archive: str) -> Path:
     return destination
 
 
+def s2opc_prefix(name: str) -> Path:
+    """Where this variant's mbedtls, expat and S2OPC static libraries are installed."""
+    return ROOT / f"deps/{name}"
+
+
+def s2opc_source(name: str, verbose: bool) -> Path:
+    """The S2OPC Toolkit source tree for this variant.
+
+    ``s2opc`` extracts the checksum-pinned release tarball. ``s2opc-commit``
+    shallow-fetches --s2opc-commit fresh every call and checks out whatever
+    that ref resolves to; ``workers.git_commit`` then reads the result
+    back locally, so the usual input-fingerprint staleness check
+    (``preflight``) rebuilds whenever that ref has moved (or names a
+    different commit) and skips the cmake build otherwise, in this process
+    and later ones alike.
+    """
+    git = workers.PINS[name].get("git")
+    if git is None:
+        return unpack(name, "s2opc")
+    destination = workers.git_source_dir(name)
+    env = os.environ.copy()
+    if not (destination / ".git").is_dir():
+        shutil.rmtree(destination, ignore_errors=True)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        run(["git", "init", str(destination)], cwd=ROOT, env=env, verbose=verbose)
+        run(["git", "remote", "add", "origin", git["url"]], cwd=destination, env=env, verbose=verbose)
+    run(["git", "fetch", "--depth", "1", "origin", git["ref"]], cwd=destination, env=env, verbose=verbose)
+    run(["git", "checkout", "--detach", "FETCH_HEAD"], cwd=destination, env=env, verbose=verbose)
+    run(["git", "clean", "-fdx"], cwd=destination, env=env, verbose=verbose)
+    return destination
+
+
 def build_milo(verbose: bool) -> None:
     jdk = unpack("milo", "jdk")
     maven = unpack("milo", "maven")
@@ -163,11 +195,11 @@ def build_async_opcua(verbose: bool) -> None:
     shutil.copy2(Path(env["CARGO_TARGET_DIR"]) / "release/benchmark-async-opcua", sdk.output / "server")
 
 
-def cmake_install(source: Path, build: Path, options: list[str], verbose: bool) -> None:
+def cmake_install(source: Path, build: Path, options: list[str], verbose: bool, *, prefix: Path) -> None:
     env = os.environ.copy()
     run(
         ["cmake", "-S", str(source), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release",
-         f"-DCMAKE_INSTALL_PREFIX={workers.S2OPC_PREFIX}", f"-DCMAKE_PREFIX_PATH={workers.S2OPC_PREFIX}", *options],
+         f"-DCMAKE_INSTALL_PREFIX={prefix}", f"-DCMAKE_PREFIX_PATH={prefix}", *options],
         cwd=ROOT, env=env, verbose=verbose,
     )
     run(["cmake", "--build", str(build), "-j", str(os.cpu_count() or 1), "--target", "install"], cwd=ROOT, env=env, verbose=verbose)
@@ -190,37 +222,43 @@ S2OPC_LIMITS = {
 }
 
 
-def build_s2opc(verbose: bool) -> None:
-    sources = {archive: unpack("s2opc", archive) for archive in ("mbedtls", "expat", "s2opc")}
-    scratch = ROOT / "deps/s2opc-build"
-    stamp = workers.S2OPC_PREFIX / ".o6-inputs"
-    toolkit = json.dumps([workers.PINS["s2opc"], S2OPC_LIMITS], sort_keys=True)
+def build_s2opc(name: str, verbose: bool) -> None:
+    prefix = s2opc_prefix(name)
+    scratch = ROOT / f"deps/{name}-build"
+    mbedtls = unpack(name, "mbedtls")
+    expat = unpack(name, "expat")
+    s2opc_src = s2opc_source(name, verbose)
+    stamp = prefix / ".o6-inputs"
+    pin = workers.PINS[name]
+    if "git" in pin:
+        pin = {**pin, "commit": workers.git_commit(name)}
+    toolkit = json.dumps([pin, S2OPC_LIMITS], sort_keys=True)
     if not stamp.is_file() or stamp.read_text() != toolkit:
-        shutil.rmtree(workers.S2OPC_PREFIX, ignore_errors=True)
+        shutil.rmtree(prefix, ignore_errors=True)
         shutil.rmtree(scratch, ignore_errors=True)
         common = ["-DCMAKE_POSITION_INDEPENDENT_CODE=ON", "-DBUILD_SHARED_LIBS=OFF"]
-        cmake_install(sources["mbedtls"], scratch / "mbedtls",
-                      common + ["-DENABLE_TESTING=OFF", "-DENABLE_PROGRAMS=OFF"], verbose)
-        cmake_install(sources["expat"], scratch / "expat",
+        cmake_install(mbedtls, scratch / "mbedtls",
+                      common + ["-DENABLE_TESTING=OFF", "-DENABLE_PROGRAMS=OFF"], verbose, prefix=prefix)
+        cmake_install(expat, scratch / "expat",
                       common + ["-DEXPAT_BUILD_TESTS=OFF", "-DEXPAT_BUILD_TOOLS=OFF", "-DEXPAT_BUILD_EXAMPLES=OFF",
-                                "-DEXPAT_BUILD_DOCS=OFF", "-DEXPAT_SHARED_LIBS=OFF"], verbose)
+                                "-DEXPAT_BUILD_DOCS=OFF", "-DEXPAT_SHARED_LIBS=OFF"], verbose, prefix=prefix)
         defines = " ".join(f"-D{key}={value}" for key, value in S2OPC_LIMITS.items())
-        cmake_install(sources["s2opc"], scratch / "s2opc",
+        cmake_install(s2opc_src, scratch / "s2opc",
                       common + ["-DENABLE_TESTING=OFF", "-DENABLE_SAMPLES=OFF", "-DS2OPC_CLIENTSERVER_ONLY=ON",
-                                "-DWARNINGS_AS_ERRORS=OFF", f"-DCMAKE_C_FLAGS={defines}"], verbose)
+                                "-DWARNINGS_AS_ERRORS=OFF", f"-DCMAKE_C_FLAGS={defines}"], verbose, prefix=prefix)
         stamp.write_text(toolkit)
-    source = workers.SDKS["s2opc"].source
-    output = workers.SDKS["s2opc"].output
+    source = workers.SDKS[name].source
+    output = workers.SDKS[name].output
     cmake = scratch / "server"
     shutil.rmtree(cmake, ignore_errors=True)
     run(["cmake", "-S", str(source), "-B", str(cmake), "-DCMAKE_BUILD_TYPE=Release",
-         f"-DCMAKE_PREFIX_PATH={workers.S2OPC_PREFIX}", f"-DO6_REPOSITORY_ROOT={ROOT}",
+         f"-DCMAKE_PREFIX_PATH={prefix}", f"-DO6_REPOSITORY_ROOT={ROOT}",
          f"-DCMAKE_C_FLAGS={' '.join(f'-D{k}={v}' for k, v in S2OPC_LIMITS.items())}"],
         cwd=ROOT, env=os.environ.copy(), verbose=verbose)
     run(["cmake", "--build", str(cmake), "-j", str(os.cpu_count() or 1)], cwd=ROOT, env=os.environ.copy(), verbose=verbose)
     shutil.copy2(cmake / "server", output / "server")
     shutil.copy2(cmake / "counter", output / "counter")
-    nodeset = sources["s2opc"] / "samples/ClientServer/data/address_space/s2opc_base_nodeset_origin.xml"
+    nodeset = s2opc_src / "samples/ClientServer/data/address_space/s2opc_base_nodeset_origin.xml"
     shutil.copy2(nodeset, output / "base_nodeset.xml")
     shutil.rmtree(cmake, ignore_errors=True)
 
@@ -238,7 +276,8 @@ def build_node_opcua_fronts(verbose: bool) -> None:
 
 BUILDERS = {
     "milo": build_milo,
-    "s2opc": build_s2opc,
+    "s2opc": lambda verbose: build_s2opc("s2opc", verbose),
+    "s2opc-commit": lambda verbose: build_s2opc("s2opc-commit", verbose),
     "gopcua": build_gopcua,
     "async-opcua": build_async_opcua,
     "node-opcua-fronts": build_node_opcua_fronts,
@@ -251,6 +290,10 @@ def build_one(name: str, *, verbose: bool, force: bool) -> bool:
     try:
         if platform.system() != "Linux" or platform.machine() != "x86_64":
             raise RuntimeError("the pinned SDK toolchains are for Linux x86_64")
+        if "git" in workers.PINS[name]:
+            # Resolve today's tracked-ref commit before the staleness check below,
+            # so a moved ref is rebuilt even without --rebuild.
+            s2opc_source(name, verbose)
         if not force:
             try:
                 workers.preflight(name, "build")
@@ -272,8 +315,11 @@ def build_one(name: str, *, verbose: bool, force: bool) -> bool:
             "runtime_info": workers.runtime_info(name),
             "artifacts": workers.artifacts(name),
         }
-        if name == "s2opc":
+        if name in ("s2opc", "s2opc-commit"):
             manifest["compile_limits"] = S2OPC_LIMITS
+        if name == "s2opc-commit":
+            manifest["source_commit"] = workers.git_commit(name)
+            manifest["source_ref"] = workers.PINS[name]["git"]["ref"]
         if name == "async-opcua":
             manifest["source_commit"] = workers.PINS[name]["commit"]
             manifest["cargo_lock_sha256"] = workers.file_hash(sdk.source / "Cargo.lock")
