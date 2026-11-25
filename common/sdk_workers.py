@@ -69,7 +69,13 @@ SDKS: dict[str, Sdk] = {
     sdk.name: sdk
     for sdk in (
         Sdk("milo", "Eclipse Milo (Java)", ROOT / "common/milo", True),
-        Sdk("s2opc", "S2OPC (C)", ROOT / "common/s2opc", False),
+        Sdk("s2opc", "S2OPC release 1.7.3 (C)", ROOT / "common/s2opc", False),
+        # Tracks gitlab.com/systerel/S2OPC's master branch, fetched fresh on
+        # every build: lets a caller compare the release against current
+        # upstream. Same harness wrapper source as s2opc, kept out of its
+        # build/provenance.
+        Sdk("s2opc-master", "S2OPC master (C)", ROOT / "common/s2opc", False,
+            output_override=ROOT / "deps/s2opc-master-output"),
         # Tracks whatever git ref/commit --s2opc-commit passes on the
         # command line (the "master" ref in the pin is a placeholder, always
         # overridden): lets a caller build the exact commit under review in a
@@ -91,6 +97,7 @@ LABELS: dict[str, str] = {name: sdk.label for name, sdk in SDKS.items()}
 COLORS: dict[str, tuple[str, str]] = {
     "milo": ("#e87ba4", "#d55181"),
     "s2opc": ("#eda100", "#c98500"),
+    "s2opc-master": ("#0f766e", "#2dd4bf"),
     "s2opc-commit": ("#64748b", "#9aa3b2"),
     "gopcua": ("#4a3aa7", "#9085e9"),
     "async-opcua": ("#b45309", "#fbbf24"),
@@ -141,7 +148,7 @@ def command(name: str, memory_bytes: int = 0) -> list[str]:
 
         heap = [f"--max-old-space-size={max(256, _memory_share(memory_bytes) // 2 // 1024**2)}"] if memory_bytes else []
         return [str(node_workers.NODE), *heap, str(sdk.source / "server.mjs")]
-    if name in ("s2opc", "s2opc-commit"):
+    if name in ("s2opc", "s2opc-master", "s2opc-commit"):
         return [str(sdk.output / "server"), "--nodeset", str(sdk.output / "base_nodeset.xml")]
     return [str(sdk.output / "server")]
 
@@ -155,7 +162,7 @@ def counter_command(name: str) -> list[str]:
     """Subscription worker, before port, item count, sampling and observer."""
     if name == "milo":
         return command(name)[:-1] + ["o6.benchmark.CounterServer"]
-    if name in ("s2opc", "s2opc-commit"):
+    if name in ("s2opc", "s2opc-master", "s2opc-commit"):
         output = SDKS[name].output
         return [str(output / "counter"), str(output / "base_nodeset.xml")]
     return command(name) + ["--counter"]

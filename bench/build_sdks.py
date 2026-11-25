@@ -84,9 +84,10 @@ def s2opc_prefix(name: str) -> Path:
 def s2opc_source(name: str, verbose: bool) -> Path:
     """The S2OPC Toolkit source tree for this variant.
 
-    ``s2opc`` extracts the checksum-pinned release tarball. ``s2opc-commit``
-    shallow-fetches --s2opc-commit fresh every call and checks out whatever
-    that ref resolves to; ``workers.git_commit`` then reads the result
+    ``s2opc`` extracts the checksum-pinned release tarball. ``s2opc-master``
+    and ``s2opc-commit`` shallow-fetch their pinned ref (a fixed "master" for
+    the former, --s2opc-commit for the latter) fresh every call and check out
+    whatever it resolves to; ``workers.git_commit`` then reads the result
     back locally, so the usual input-fingerprint staleness check
     (``preflight``) rebuilds whenever that ref has moved (or names a
     different commit) and skips the cmake build otherwise, in this process
@@ -277,6 +278,7 @@ def build_node_opcua_fronts(verbose: bool) -> None:
 BUILDERS = {
     "milo": build_milo,
     "s2opc": lambda verbose: build_s2opc("s2opc", verbose),
+    "s2opc-master": lambda verbose: build_s2opc("s2opc-master", verbose),
     "s2opc-commit": lambda verbose: build_s2opc("s2opc-commit", verbose),
     "gopcua": build_gopcua,
     "async-opcua": build_async_opcua,
@@ -315,9 +317,9 @@ def build_one(name: str, *, verbose: bool, force: bool) -> bool:
             "runtime_info": workers.runtime_info(name),
             "artifacts": workers.artifacts(name),
         }
-        if name in ("s2opc", "s2opc-commit"):
+        if name in ("s2opc", "s2opc-master", "s2opc-commit"):
             manifest["compile_limits"] = S2OPC_LIMITS
-        if name == "s2opc-commit":
+        if "git" in workers.PINS[name]:
             manifest["source_commit"] = workers.git_commit(name)
             manifest["source_ref"] = workers.PINS[name]["git"]["ref"]
         if name == "async-opcua":

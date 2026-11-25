@@ -100,7 +100,7 @@ SDK_LABELS = {
     "node-opcua-fronts": "node-opcua fronts (TS)",
     "milo": "Milo (Java)",
     "gopcua": "gopcua (Go)",
-    "s2opc": "S2OPC (C)",
+    "s2opc": "S2OPC release 1.7.3 (C)",
     "async-opcua": "async-opcua (Rust)",
 }
 

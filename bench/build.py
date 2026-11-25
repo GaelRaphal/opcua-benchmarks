@@ -60,6 +60,7 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     for name, label in (
         ("milo", "Eclipse Milo (pinned JDK and Maven)"),
         ("s2opc", "S2OPC (pinned mbedtls and expat)"),
+        ("s2opc-master", "S2OPC master branch on gitlab.com/systerel/S2OPC (pinned mbedtls and expat)"),
         ("gopcua", "gopcua (pinned Go)"),
         ("async-opcua", "async-opcua (pinned Rust)"),
         ("node-opcua-fronts", "node-opcua with CPU-1 front threads (needs --node)"),
