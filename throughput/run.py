@@ -968,10 +968,21 @@ def cmd_sample(args: argparse.Namespace) -> int:
             },
         )
         dotnet_workers.prepare_metadata(store, bool(dotnet_roles), dotnet_roles, "throughput", args.amend, dotnet_capacity)
-        sdk_workers.prepare_metadata(store, {s for _, s in pairs if s in sdk_workers.SDKS}, "throughput", args.amend)
+        selected_sdks = {s for _, s in pairs if s in sdk_workers.SDKS}
+        sdk_workers.prepare_metadata(store, selected_sdks, "throughput", args.amend)
     except RuntimeError as error:
         print(error, file=sys.stderr)
         return 1
+
+    # The commit of a git-tracked SDK (s2opc-commit, s2opc-master) moves with
+    # upstream, so the exact revision under test isn't visible from the name
+    # alone; print what prepare_metadata just resolved and stored.
+    for name in sorted(selected_sdks):
+        if "git" not in sdk_workers.PINS[name]:
+            continue
+        commit = store.metadata.get(f"sdk_{name.replace('-', '_')}", {}).get("source_commit")
+        if commit:
+            print(f":: {sdk_workers.SDKS[name].label} commit under test: {commit}", file=sys.stderr)
 
     # The store fills in the machine and interpreter itself; the version of
     # the library under test is the one thing it cannot know. It comes from

@@ -296,6 +296,9 @@ def build_one(name: str, *, verbose: bool, force: bool) -> bool:
             # Resolve today's tracked-ref commit before the staleness check below,
             # so a moved ref is rebuilt even without --rebuild.
             s2opc_source(name, verbose)
+            commit = workers.git_commit(name)
+            if commit:
+                print(f"{sdk.label}: tracking {workers.PINS[name]['git']['ref']} at {commit}")
         if not force:
             try:
                 workers.preflight(name, "build")
