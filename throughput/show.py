@@ -1817,6 +1817,14 @@ def build_page(
         "payloads": payload_options(rows),
         "impl": [value for value in IMPLEMENTATION_ORDER if any(r["client"] == value or r["server"] == value for r in rows)],
     }
+    # SDKs tracking a moving git ref (s2opc-master, s2opc-commit) are not
+    # identified by their name alone; bake the commit actually built into
+    # their label everywhere a label is shown (legend, tables, tooltips).
+    effective_labels = dict(IMPL_LABELS)
+    for impl in options["impl"]:
+        commit = metadata.get(f"sdk_{impl.replace('-', '_')}", {}).get("source_commit")
+        if commit:
+            effective_labels[impl] = f"{IMPL_LABELS.get(impl, impl)} @ {commit[:12]}"
     payload = {
         "rows": rows,
         "failures": failures,
@@ -1829,7 +1837,7 @@ def build_page(
     controller = (
         CONTROLLER_JS.replace("__DATA__", json.dumps(payload, separators=(",", ":")))
         .replace("__THEME__", json.dumps(build_theme_payload(), separators=(",", ":")))
-        .replace("__IMPL_LABELS__", json.dumps(IMPL_LABELS, separators=(",", ":")))
+        .replace("__IMPL_LABELS__", json.dumps(effective_labels, separators=(",", ":")))
         .replace("__S_L0__", SERIES_LIGHT[0])
         .replace("__S_L1__", SERIES_LIGHT[1])
         .replace("__S_D0__", SERIES_DARK[0])
@@ -1918,8 +1926,8 @@ def build_page(
     chips = "".join(
         f'<button type="button" class="chip" data-pair="{escape(entry["pair"])}">'
         f'<span class="sw" style="background:{entry["light"]}"></span>'
-        f'{escape(IMPL_LABELS.get(entry["client"], entry["client"]))} &rarr; '
-        f'{escape(IMPL_LABELS.get(entry["server"], entry["server"]))}</button>'
+        f'{escape(effective_labels.get(entry["client"], entry["client"]))} &rarr; '
+        f'{escape(effective_labels.get(entry["server"], entry["server"]))}</button>'
         for entry in series
     )
 
