@@ -24,10 +24,14 @@ current upstream against `s2opc`'s pinned release.
 `--s2opc-commit REF` builds whatever REF names on gitlab.com/systerel/S2OPC
 (a branch, tag, commit, or a merge request's
 `refs/merge-requests/<iid>/head`), rebuilding whenever that resolves to a
-different commit than last time. This is meant for comparing an arbitrary
-commit (a merge request's, say) against `s2opc`'s pinned release or another
-ref: build each side under its own `implementation` name and run the suites
-against both, e.g.
+different commit than last time. If REF is an exact commit already present
+in the local checkout under `deps/s2opc-src/s2opc-commit` (left there by an
+earlier `--s2opc-commit` build), it is checked out directly instead of
+fetching gitlab.com/systerel/S2OPC again; a branch, tag or merge-request ref
+is always re-fetched since it may have moved. This is meant for comparing an
+arbitrary commit (a merge request's, say) against `s2opc`'s pinned release
+or another ref: build each side under its own `implementation` name and run
+the suites against both, e.g.
 
 ```sh
 python -m bench.build --s2opc-commit refs/merge-requests/123/head

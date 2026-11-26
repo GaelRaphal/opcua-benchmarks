@@ -85,13 +85,20 @@ def s2opc_source(name: str, verbose: bool) -> Path:
     """The S2OPC Toolkit source tree for this variant.
 
     ``s2opc`` extracts the checksum-pinned release tarball. ``s2opc-master``
-    and ``s2opc-commit`` shallow-fetch their pinned ref (a fixed "master" for
-    the former, --s2opc-commit for the latter) fresh every call and check out
-    whatever it resolves to; ``workers.git_commit`` then reads the result
-    back locally, so the usual input-fingerprint staleness check
-    (``preflight``) rebuilds whenever that ref has moved (or names a
-    different commit) and skips the cmake build otherwise, in this process
-    and later ones alike.
+    and ``s2opc-commit`` track their pinned ref (a fixed "master" for the
+    former, --s2opc-commit for the latter) and check out whatever it
+    resolves to; ``workers.git_commit`` then reads the result back locally,
+    so the usual input-fingerprint staleness check (``preflight``) rebuilds
+    whenever that ref has moved (or names a different commit) and skips the
+    cmake build otherwise, in this process and later ones alike.
+
+    ``s2opc-commit`` names an exact commit more often than a moving ref
+    (e.g. reviewing the same merge-request commit across several build
+    calls): if that commit is already an object in the local checkout (a
+    prior ``--s2opc-commit`` build left it there), check it out directly
+    instead of fetching gitlab.com/systerel/S2OPC again. ``s2opc-master``
+    always names the "master" branch, which has to be re-fetched to see
+    whether it has moved, so it skips this check.
     """
     git = workers.PINS[name].get("git")
     if git is None:
@@ -103,8 +110,18 @@ def s2opc_source(name: str, verbose: bool) -> Path:
         destination.parent.mkdir(parents=True, exist_ok=True)
         run(["git", "init", str(destination)], cwd=ROOT, env=env, verbose=verbose)
         run(["git", "remote", "add", "origin", git["url"]], cwd=destination, env=env, verbose=verbose)
-    run(["git", "fetch", "--depth", "1", "origin", git["ref"]], cwd=destination, env=env, verbose=verbose)
-    run(["git", "checkout", "--detach", "FETCH_HEAD"], cwd=destination, env=env, verbose=verbose)
+    ref = git["ref"]
+    have_locally = name == "s2opc-commit" and subprocess.run(
+        ["git", "cat-file", "-e", f"{ref}^{{commit}}"],
+        cwd=destination, env=env, capture_output=True,
+    ).returncode == 0
+    if have_locally:
+        if verbose:
+            print(f"{ref} already present in {destination}, skipping fetch from {git['url']}")
+        run(["git", "checkout", "--detach", ref], cwd=destination, env=env, verbose=verbose)
+    else:
+        run(["git", "fetch", "--depth", "1", "origin", ref], cwd=destination, env=env, verbose=verbose)
+        run(["git", "checkout", "--detach", "FETCH_HEAD"], cwd=destination, env=env, verbose=verbose)
     run(["git", "clean", "-fdx"], cwd=destination, env=env, verbose=verbose)
     return destination
 
