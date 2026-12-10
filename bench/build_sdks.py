@@ -110,16 +110,21 @@ def s2opc_source(name: str, verbose: bool) -> Path:
         destination.parent.mkdir(parents=True, exist_ok=True)
         run(["git", "init", str(destination)], cwd=ROOT, env=env, verbose=verbose)
         run(["git", "remote", "add", "origin", git["url"]], cwd=destination, env=env, verbose=verbose)
+    else:
+        # --s2opc-commit's URL can change between invocations; a checkout left
+        # over from an earlier one would otherwise keep fetching from whatever
+        # origin was set when the checkout was first created.
+        run(["git", "remote", "set-url", "origin", git["url"]], cwd=destination, env=env, verbose=verbose)
     ref = git["ref"]
     have_locally = name == "s2opc-commit" and subprocess.run(
         ["git", "cat-file", "-e", f"{ref}^{{commit}}"],
         cwd=destination, env=env, capture_output=True,
     ).returncode == 0
     if have_locally:
-        if verbose:
-            print(f"{ref} already present in {destination}, skipping fetch from {git['url']}")
+        print(f"{ref} already present in {destination}, skipping fetch from {git['url']}")
         run(["git", "checkout", "--detach", ref], cwd=destination, env=env, verbose=verbose)
     else:
+        print(f"Fetching {ref} from {git['url']}...")
         run(["git", "fetch", "--depth", "1", "origin", ref], cwd=destination, env=env, verbose=verbose)
         run(["git", "checkout", "--detach", "FETCH_HEAD"], cwd=destination, env=env, verbose=verbose)
     run(["git", "clean", "-fdx"], cwd=destination, env=env, verbose=verbose)

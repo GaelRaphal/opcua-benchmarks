@@ -68,11 +68,17 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         parser.add_argument(f"--{name}", action="store_true", help=f"also build the optional {label} workers")
     parser.add_argument(
         "--s2opc-commit",
-        metavar="REF",
-        help="also build S2OPC at this git ref or commit on gitlab.com/systerel/S2OPC, e.g. a "
-        "release tag or a merge request's refs/merge-requests/<iid>/head",
+        nargs="+",
+        metavar=("REF", "URL"),
+        help="also build S2OPC at this git ref or commit, e.g. a release tag or a merge "
+        "request's refs/merge-requests/<iid>/head; optionally give the S2OPC repo URL as a "
+        "second argument to fetch from a fork or mirror instead of the default "
+        "https://gitlab.com/systerel/S2OPC.git",
     )
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.s2opc_commit and len(args.s2opc_commit) > 2:
+        parser.error("--s2opc-commit takes at most two arguments: REF [URL]")
+    return args
 
 
 def run_commands(
@@ -169,7 +175,10 @@ def main(argv: list[str] | None = None) -> int:
     from common.sdk_workers import NAMES, PINS
 
     if args.s2opc_commit:
-        PINS["s2opc-commit"]["git"]["ref"] = args.s2opc_commit
+        ref, *url = args.s2opc_commit
+        PINS["s2opc-commit"]["git"]["ref"] = ref
+        if url:
+            PINS["s2opc-commit"]["git"]["url"] = url[0]
     sdks = [name for name in NAMES if getattr(args, name.replace("-", "_"))]
     if sdks:
         from bench.build_sdks import build as build_sdks

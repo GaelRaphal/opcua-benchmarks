@@ -35,6 +35,7 @@ python -m bench.build --gopcua   # gopcua (x64 only)
 python -m bench.build --s2opc    # S2OPC (x64 only)
 python -m bench.build --s2opc-master # S2OPC master on gitlab public repository
 python -m bench.build --s2opc-commit refs/merge-requests/123/head  # S2OPC at any git ref/commit
+python -m bench.build --s2opc-commit my-branch https://gitlab.com/someone/S2OPC.git  # ...from a fork
 python -m bench.build --async-opcua  # async-opcua with pinned Rust (x64 only)
 ```
 
