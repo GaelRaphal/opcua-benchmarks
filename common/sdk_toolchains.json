@@ -27,25 +27,25 @@
     "runtime": "go1.27.1"
   },
   "s2opc": {
-    "sdk": "S2OPC Toolkit 1.7.3",
+    "sdk": "S2OPC Toolkit 1.7.4",
     "archives": {
       "mbedtls": {
-        "url": "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2",
-        "sha256": "a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6",
+        "url": "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2",
+        "sha256": "bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b",
         "into": "deps/s2opc-src/mbedtls"
       },
       "expat": {
-        "url": "https://github.com/libexpat/libexpat/releases/download/R_2_9_0/expat-2.9.0.tar.bz2",
-        "sha256": "775e8a68f81a748a401dc3168318d4a39484eb4f954726f21517c8f42c0ba984",
+        "url": "https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.bz2",
+        "sha256": "e4fad0deffe151dbb4ba23226211a4c607765bebfbe02772db3644a928482777",
         "into": "deps/s2opc-src/expat"
       },
       "s2opc": {
-        "url": "https://gitlab.com/systerel/S2OPC/-/archive/S2OPC_Toolkit_1.7.3/S2OPC-S2OPC_Toolkit_1.7.3.tar.gz",
-        "sha256": "ca28fadec1ee84ee09f6a41ed2d8478572e0dd2eb18841e18e808de9b32c6f50",
+        "url": "https://gitlab.com/systerel/S2OPC/-/archive/S2OPC_Toolkit_1.7.4/S2OPC-S2OPC_Toolkit_1.7.4.tar.gz",
+        "sha256": "29e1c548228b037d1ee4af78da4a0d8b0badcb4e9222bed71682013a6a6bb727",
         "into": "deps/s2opc-src/s2opc"
       }
     },
-    "runtime": "mbedtls 3.6.7, expat 2.9.0"
+    "runtime": "mbedtls 3.6.8, expat 2.11.0"
   },
   "node-opcua-fronts": {
     "sdk": "node-opcua FrontThreadEngine, the package of common/node/toolchain.json",
